@@ -1,6 +1,63 @@
 # Filesystem MCP Server
 
 Node.js server implementing Model Context Protocol (MCP) for filesystem operations.
+ - ** build -> npx tsc fastmcp-server.ts --esModuleInterop --module commonjs --target es2020 --outDir dist
+
+ - ** run -> \$env:MCP_HTTP="1"; $env:MCP_PORT="8080"; node dist/fastmcp-server.js
+
+---
+
+## Running Locally and Accessing via HTTP/Postman
+
+This server supports both stdio and HTTP/SSE transports out of the box (via FastMCP). You can run it locally and access all MCP tools using HTTP (e.g., from Postman or curl).
+
+### Start the Server
+
+```bash
+# With ts-node (development)
+npx ts-node index.ts /path/to/allowed/dir
+
+# Or with Node.js (after build)
+node index.js /path/to/allowed/dir
+
+# Optionally set the HTTP port (default: 8080)
+set MCP_HTTP_PORT=8081; npx ts-node index.ts /path/to/allowed/dir  # Windows
+export MCP_HTTP_PORT=8081; npx ts-node index.ts /path/to/allowed/dir  # Linux/macOS
+```
+
+The server will print:
+```
+Secure MCP Filesystem Server running on stdio and HTTP
+HTTP endpoint: http://localhost:8080/mcp
+```
+
+### Access from Postman or curl
+
+- **URL:** `http://localhost:8080/mcp`
+- **Method:** POST
+- **Content-Type:** `application/json`
+- **Body:** JSON-RPC 2.0 payload (see below)
+
+#### Example: Read a file
+
+Request body:
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "read_text_file",
+  "params": { "path": "/projects/yourfile.txt" }
+}
+```
+
+#### Example: curl
+```bash
+curl -X POST http://localhost:8080/mcp \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"list_allowed_directories","params":{}}'
+```
+
+All tools listed in the API section below are available via HTTP.
 
 ## Features
 
@@ -203,6 +260,32 @@ The mapping for filesystem tools is:
 | `move_file`                 | `false`      | `false`        | `true`          | Deletes source file                             |
 
 > Note: `idempotentHint` and `destructiveHint` are meaningful only when `readOnlyHint` is `false`, as defined by the MCP spec.
+
+## FastMCP Filesystem Server Tools
+
+The following tools are available via the FastMCP server (HTTP/SSE and JSON-RPC):
+
+| Tool Name                | Description                                         | Parameters                                  |
+|------------------------- |----------------------------------------------------|---------------------------------------------|
+| list_directory           | List files and directories in a given path.         | dir: string                                 |
+| read_file                | Read the contents of a file as text.                | file: string                                |
+| write_file               | Write text content to a file (overwrites if exists).| file: string, text: string                  |
+| delete_file              | Delete a file.                                     | file: string                                |
+| get_stats                | Get file or directory statistics.                   | path: string                                |
+| read_file_deprecated     | Read the contents of a file as text (Deprecated).   | file: string                                |
+| read_text_file           | Read the contents of a file as text.                | file: string                                |
+| read_media_file          | Read a media file as a base64 string.               | file: string                                |
+| read_multiple_files      | Read multiple files as text.                        | files: string[]                             |
+| list_directory_with_sizes| List files and directories with sizes.              | dir: string                                 |
+| directory_tree           | Get a directory tree structure.                     | dir: string, depth?: number                 |
+| search_files             | Search for files by name pattern.                   | dir: string, pattern: string                |
+| get_file_info            | Get information about a file.                       | file: string                                |
+| list_allowed_directories | List allowed root directories.                      | (none)                                      |
+| edit_file                | Edit a file by replacing its content.               | file: string, text: string                  |
+| create_directory         | Create a new directory.                             | dir: string                                 |
+| move_file                | Move or rename a file.                              | src: string, dest: string                   |
+
+See the API section for usage examples and request formats.
 
 ## Usage with Claude Desktop
 Add this to your `claude_desktop_config.json`:

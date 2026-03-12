@@ -27,6 +27,8 @@ import {
   headFile,
   setAllowedDirectories,
 } from './lib.js';
+import express from "express";
+import bodyParser from "body-parser";
 
 // Command line argument parsing
 const args = process.argv.slice(2);
@@ -753,12 +755,61 @@ server.server.oninitialized = async () => {
 
 // Start server
 async function runServer() {
+  // Start stdio transport (for Claude Desktop, etc.)
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("Secure MCP Filesystem Server running on stdio");
   if (allowedDirectories.length === 0) {
     console.error("Started without allowed directories - waiting for client to provide roots via MCP protocol");
   }
+
+  // Start HTTP bridge for /mcp endpoint
+  const httpPort = process.env.MCP_HTTP_PORT ? Number(process.env.MCP_HTTP_PORT) : 8080;
+  const app = express();
+  app.use(bodyParser.json({ limit: '10mb' }));
+
+  app.post("/mcp", async (req: express.Request, res: express.Response) => {
+    try {
+      // Forward the JSON-RPC request to the MCP server
+      const result = await server.server.handleRequest(req.body);
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get("/mcp/sse", async (req: express.Request, res: express.Response) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    // Example: send a keepalive every 30s
+    const keepAlive = setInterval(() => {
+      res.write(`event: keepalive\ndata: {}\n\n`);
+    }, 30000);
+
+    // This is a placeholder for actual MCP event streaming logic.
+    // You must adapt this to your MCP server's notification/event system.
+    // For now, just send a welcome event.
+    res.write(`event: welcome\ndata: {"message": "SSE connection established"}\n\n`);
+
+    // TODO: Hook into your MCP server's notification/event emitter here.
+    // For example:
+    // server.server.on('notification', (data) => {
+    //   res.write(`event: notification\ndata: ${JSON.stringify(data)}\n\n`);
+    // });
+
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      // TODO: Remove any event listeners if you add them above
+    });
+  });
+
+  app.listen(httpPort, () => {
+    console.error(`HTTP MCP endpoint available at http://localhost:${httpPort}/mcp`);
+    console.error(`SSE MCP endpoint available at http://localhost:${httpPort}/mcp/sse`);
+  });
 }
 
 runServer().catch((error) => {
